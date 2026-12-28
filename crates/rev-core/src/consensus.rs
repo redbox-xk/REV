@@ -39,8 +39,10 @@ pub enum ConsensusError {
     InvalidSignatureLength,
     #[error("vote signature verification failed")]
     InvalidSignature,
-    #[error("certificate votes do not agree on height, round, and block")]
+    #[error("certificate votes do not agree on chain, height, step, round, and block")]
     ConflictingVotes,
+    #[error("validator already signed a different block for this vote slot")]
+    EquivocationPrevented,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +50,7 @@ pub struct AuthenticatedValidatorSet {
     members: BTreeMap<String, VerifyingKey>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum VoteStep {
     Prevote,
     Precommit,
@@ -82,6 +84,15 @@ pub struct AuthenticatedQuorumCertificate {
     pub round: u64,
     pub block_hash: String,
     pub votes: Vec<Vote>,
+}
+
+/// In-memory guard against signing conflicting blocks in the same vote slot.
+///
+/// This guard is process-local. A production signer must persist this state
+/// atomically before releasing signatures and protect it against rollback.
+#[derive(Debug, Default)]
+pub struct VoteGuard {
+    signed: BTreeMap<(String, u64, VoteStep, u64, String), String>,
 }
 
 impl ValidatorSet {
@@ -210,6 +221,45 @@ impl AuthenticatedValidatorSet {
     }
 }
 
+impl VoteGuard {
+    /// Signs at most one block per (chain, height, step, round, validator) slot.
+    pub fn sign_once(
+        &mut self,
+        chain_id: impl Into<String>,
+        height: u64,
+        step: VoteStep,
+        round: u64,
+        block_hash: impl Into<String>,
+        validator_id: impl Into<String>,
+        key: &SigningKey,
+    ) -> Result<Vote, ConsensusError> {
+        let vote = Vote::sign(
+            chain_id,
+            height,
+            step,
+            round,
+            block_hash,
+            validator_id,
+            key,
+        )?;
+        let slot = (
+            vote.chain_id.clone(),
+            vote.height,
+            vote.step,
+            vote.round,
+            vote.validator_id.clone(),
+        );
+        if let Some(previous_hash) = self.signed.get(&slot) {
+            if previous_hash != &vote.block_hash {
+                return Err(ConsensusError::EquivocationPrevented);
+            }
+            return Ok(vote);
+        }
+        self.signed.insert(slot, vote.block_hash.clone());
+        Ok(vote)
+    }
+}
+
 impl Vote {
     pub fn sign(
         chain_id: impl Into<String>,
@@ -260,7 +310,8 @@ fn encode_string(out: &mut Vec<u8>, value: &str) {
 #[cfg(test)]
 mod authenticated_tests {
     use super::{
-        AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote, VoteStep,
+        AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote, VoteGuard,
+        VoteStep,
     };
     use ed25519_dalek::SigningKey;
 
@@ -294,6 +345,31 @@ mod authenticated_tests {
                 .unwrap()
             })
             .collect()
+    }
+
+    #[test]
+    fn vote_guard_allows_repeat_but_blocks_equivocation() {
+        let key = SigningKey::from_bytes(&[5; 32]);
+        let mut guard = VoteGuard::default();
+        let first = guard
+            .sign_once("rev-test-chain", 9, VoteStep::Prevote, 1, "block-a", "v1", &key)
+            .unwrap();
+        let repeated = guard
+            .sign_once("rev-test-chain", 9, VoteStep::Prevote, 1, "block-a", "v1", &key)
+            .unwrap();
+        assert_eq!(first, repeated);
+        assert_eq!(
+            guard.sign_once(
+                "rev-test-chain",
+                9,
+                VoteStep::Prevote,
+                1,
+                "block-b",
+                "v1",
+                &key
+            ),
+            Err(ConsensusError::EquivocationPrevented)
+        );
     }
 
     #[test]
