@@ -32,16 +32,16 @@ The eventual design must consider:
 
 ## Known gaps
 
-The prototype has no network protocol, cryptographic validator signatures, durable database, mempool, finality protocol, fork-choice rules, key management, access-control model, or production hardening.
+The prototype has no network protocol, durable database, mempool, finality protocol, fork-choice rules, operational key management, access-control model, or production hardening. Authenticated Ed25519 votes and certificate verification now exist as a local building block, but no complete consensus state machine exists.
 
-The quorum-count simulator is not a BFT protocol and must not be interpreted as one. A >2/3 count alone does not prove safety or liveness.
+The quorum-count simulator is not a BFT protocol and must not be interpreted as one. Authenticated signatures prove that configured keys signed a specific local vote payload; they do not prove that the protocol is safe or live. A >2/3 count alone does not prove safety or liveness.
 
 ## Required future analyses
 
 - Safety under the declared Byzantine threshold.
 - Liveness under explicit network synchrony assumptions.
 - Partition and recovery behavior.
-- Replay and cross-network domain separation.
+- Replay and cross-network domain separation, including chain ID and protocol version binding in signed vote payloads.
 - Key compromise and validator rotation.
 - Denial-of-service and resource-exhaustion resistance.
 - Economic bribery, cartel, and governance-capture scenarios.
