@@ -1,11 +1,13 @@
-//! ECLIPSE consensus research scaffolding.
+//! ECLIPSE authenticated-vote research scaffolding.
 //!
-//! This is only a local quorum arithmetic simulator. It has NO authenticated
-//! validator identities, signatures, networking, locking rules, view changes,
-//! timeout protocol, or Byzantine safety/liveness proof. Never use it as
-//! production consensus.
+//! This module verifies Ed25519 votes and quorum certificates. It is not a
+//! complete BFT consensus protocol: proposal dissemination, leader selection,
+//! locks, view changes, timeout handling, validator reconfiguration, and
+//! safety/liveness proofs are intentionally out of scope.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +31,38 @@ pub enum ConsensusError {
     UnknownValidator,
     #[error("certificate does not reach the configured quorum")]
     InsufficientQuorum,
+    #[error("validator identifier or block hash is empty")]
+    EmptyField,
+    #[error("validator public key is invalid")]
+    InvalidPublicKey,
+    #[error("vote signature has an invalid length")]
+    InvalidSignatureLength,
+    #[error("vote signature verification failed")]
+    InvalidSignature,
+    #[error("certificate votes do not agree on height, round, and block")]
+    ConflictingVotes,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticatedValidatorSet {
+    members: BTreeMap<String, VerifyingKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Vote {
+    pub height: u64,
+    pub round: u64,
+    pub block_hash: String,
+    pub validator_id: String,
+    pub signature: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticatedQuorumCertificate {
+    pub height: u64,
+    pub round: u64,
+    pub block_hash: String,
+    pub votes: Vec<Vote>,
 }
 
 impl ValidatorSet {
@@ -50,8 +84,7 @@ impl ValidatorSet {
         self.members.is_empty()
     }
 
-    /// Checks a >2/3 voting threshold using integer arithmetic.
-    /// This does not establish BFT safety; protocol assumptions are still needed.
+    /// Checks >2/3 quorum arithmetic only. This is not signature verification.
     pub fn verify_simulated(&self, qc: &QuorumCertificate) -> Result<(), ConsensusError> {
         if self.members.is_empty() {
             return Err(ConsensusError::EmptyValidatorSet);
@@ -63,7 +96,7 @@ impl ValidatorSet {
         if voters.iter().any(|v| !self.members.contains(*v)) {
             return Err(ConsensusError::UnknownValidator);
         }
-        if voters.len() * 3 <= self.members.len() * 2 {
+        if (voters.len() as u128) * 3 <= (self.members.len() as u128) * 2 {
             return Err(ConsensusError::InsufficientQuorum);
         }
         Ok(())
@@ -76,5 +109,248 @@ impl QuorumCertificate {
             block_hash: block_hash.into(),
             voters,
         }
+    }
+}
+
+impl AuthenticatedValidatorSet {
+    /// Constructs a validator set from validator IDs and 32-byte Ed25519 keys.
+    pub fn new<I, S>(members: I) -> Result<Self, ConsensusError>
+    where
+        I: IntoIterator<Item = (S, [u8; 32])>,
+        S: Into<String>,
+    {
+        let mut keys = BTreeMap::new();
+        for (id, bytes) in members {
+            let id = id.into();
+            if id.is_empty() {
+                return Err(ConsensusError::EmptyField);
+            }
+            let key = VerifyingKey::from_bytes(&bytes)
+                .map_err(|_| ConsensusError::InvalidPublicKey)?;
+            if keys.insert(id, key).is_some() {
+                return Err(ConsensusError::DuplicateVoter);
+            }
+        }
+        if keys.is_empty() {
+            return Err(ConsensusError::EmptyValidatorSet);
+        }
+        Ok(Self { members: keys })
+    }
+
+    pub fn len(&self) -> usize {
+        self.members.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty()
+    }
+
+    /// Verifies every signature and requires a strict >2/3 validator quorum.
+    pub fn verify_certificate(
+        &self,
+        qc: &AuthenticatedQuorumCertificate,
+    ) -> Result<(), ConsensusError> {
+        if self.members.is_empty() {
+            return Err(ConsensusError::EmptyValidatorSet);
+        }
+        if qc.block_hash.is_empty() {
+            return Err(ConsensusError::EmptyField);
+        }
+
+        let mut seen = BTreeSet::new();
+        for vote in &qc.votes {
+            if vote.height != qc.height
+                || vote.round != qc.round
+                || vote.block_hash != qc.block_hash
+            {
+                return Err(ConsensusError::ConflictingVotes);
+            }
+            if !seen.insert(vote.validator_id.as_str()) {
+                return Err(ConsensusError::DuplicateVoter);
+            }
+            let key = self
+                .members
+                .get(&vote.validator_id)
+                .ok_or(ConsensusError::UnknownValidator)?;
+            let signature_bytes: [u8; 64] = vote
+                .signature
+                .as_slice()
+                .try_into()
+                .map_err(|_| ConsensusError::InvalidSignatureLength)?;
+            let signature = Signature::from_bytes(&signature_bytes);
+            key.verify_strict(&vote.signing_bytes(), &signature)
+                .map_err(|_| ConsensusError::InvalidSignature)?;
+        }
+
+        if (seen.len() as u128) * 3 <= (self.members.len() as u128) * 2 {
+            return Err(ConsensusError::InsufficientQuorum);
+        }
+        Ok(())
+    }
+}
+
+impl Vote {
+    pub fn sign(
+        height: u64,
+        round: u64,
+        block_hash: impl Into<String>,
+        validator_id: impl Into<String>,
+        key: &SigningKey,
+    ) -> Result<Self, ConsensusError> {
+        let mut vote = Self {
+            height,
+            round,
+            block_hash: block_hash.into(),
+            validator_id: validator_id.into(),
+            signature: Vec::new(),
+        };
+        if vote.block_hash.is_empty() || vote.validator_id.is_empty() {
+            return Err(ConsensusError::EmptyField);
+        }
+        vote.signature = key.sign(&vote.signing_bytes()).to_bytes().to_vec();
+        Ok(vote)
+    }
+
+    /// Canonical V1 signed payload. All integers are unsigned big-endian;
+    /// strings are UTF-8 with u32 big-endian byte lengths.
+    pub fn signing_bytes(&self) -> Vec<u8> {
+        let mut out = b"REV:ECLIPSE:VOTE:V1\0".to_vec();
+        out.extend_from_slice(&self.height.to_be_bytes());
+        out.extend_from_slice(&self.round.to_be_bytes());
+        encode_string(&mut out, &self.block_hash);
+        encode_string(&mut out, &self.validator_id);
+        out
+    }
+}
+
+fn encode_string(out: &mut Vec<u8>, value: &str) {
+    let bytes = value.as_bytes();
+    let length = u32::try_from(bytes.len()).expect("protocol string exceeds u32 length");
+    out.extend_from_slice(&length.to_be_bytes());
+    out.extend_from_slice(bytes);
+}
+
+#[cfg(test)]
+mod authenticated_tests {
+    use super::{
+        AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote,
+    };
+    use ed25519_dalek::SigningKey;
+
+    fn fixture() -> (Vec<SigningKey>, AuthenticatedValidatorSet) {
+        let keys: Vec<_> = (1_u8..=4)
+            .map(|seed| SigningKey::from_bytes(&[seed; 32]))
+            .collect();
+        let validators = AuthenticatedValidatorSet::new(
+            keys.iter()
+                .enumerate()
+                .map(|(i, key)| (format!("v{}", i + 1), key.verifying_key().to_bytes())),
+        )
+        .unwrap();
+        (keys, validators)
+    }
+
+    fn votes(keys: &[SigningKey]) -> Vec<Vote> {
+        keys.iter()
+            .take(3)
+            .enumerate()
+            .map(|(i, key)| Vote::sign(7, 2, "block-abc", format!("v{}", i + 1), key).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn valid_signed_quorum_certificate_is_accepted() {
+        let (keys, validators) = fixture();
+        let qc = AuthenticatedQuorumCertificate {
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: votes(&keys),
+        };
+        assert!(validators.verify_certificate(&qc).is_ok());
+    }
+
+    #[test]
+    fn forged_signature_is_rejected() {
+        let (keys, validators) = fixture();
+        let mut signed = votes(&keys);
+        signed[0].signature[0] ^= 0x80;
+        let qc = AuthenticatedQuorumCertificate {
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::InvalidSignature)
+        );
+    }
+
+    #[test]
+    fn duplicate_validator_vote_is_rejected() {
+        let (keys, validators) = fixture();
+        let mut signed = votes(&keys);
+        signed[1] = signed[0].clone();
+        let qc = AuthenticatedQuorumCertificate {
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::DuplicateVoter)
+        );
+    }
+
+    #[test]
+    fn unknown_validator_is_rejected() {
+        let (keys, validators) = fixture();
+        let mut signed = votes(&keys);
+        signed[0].validator_id = "unknown".into();
+        let qc = AuthenticatedQuorumCertificate {
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::UnknownValidator)
+        );
+    }
+
+    #[test]
+    fn conflicting_height_round_or_block_is_rejected() {
+        let (keys, validators) = fixture();
+        let mut signed = votes(&keys);
+        signed[0].round = 3;
+        let qc = AuthenticatedQuorumCertificate {
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::ConflictingVotes)
+        );
+    }
+
+    #[test]
+    fn insufficient_authenticated_quorum_is_rejected() {
+        let (keys, validators) = fixture();
+        let signed = votes(&keys[..2]);
+        let qc = AuthenticatedQuorumCertificate {
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::InsufficientQuorum)
+        );
     }
 }
