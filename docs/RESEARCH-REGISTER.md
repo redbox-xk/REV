@@ -29,6 +29,13 @@ Investigate candidate hash/permutation constructions. Compare against establishe
 ### ECLIPSE
 Specify a complete BFT protocol including validator authentication, proposal rules, voting phases, locking, commit, view changes, validator-set transitions, and formal safety/liveness claims.
 
+Baseline references to study (not a claim of REV originality):
+- Tendermint consensus state machine: https://docs.tendermint.com/master/spec/consensus/consensus
+- Tendermint validator signing rules: https://docs.tendermint.com/master/spec/consensus/signing
+- Tendermint accountability and attack scenarios: https://docs.tendermint.com/master/spec/light-client/accountability
+
+REV's current authenticated vote verifier is a building block only. It does not implement Tendermint's complete lock/PoLC state machine and must not be described as a Tendermint implementation or a complete BFT protocol. Pin the exact reference revision before implementation and record every intentional deviation with its safety impact.
+
 ### EQUILIBRIUM
 Model issuance, fees, validator costs, attack budgets, concentration, and governance incentives. Do not choose supply parameters by branding preference.
 
