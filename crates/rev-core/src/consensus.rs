@@ -68,6 +68,8 @@ impl VoteStep {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vote {
     pub chain_id: String,
+    pub protocol_version: u32,
+    pub validator_set_id: String,
     pub step: VoteStep,
     pub height: u64,
     pub round: u64,
@@ -79,6 +81,8 @@ pub struct Vote {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthenticatedQuorumCertificate {
     pub chain_id: String,
+    pub protocol_version: u32,
+    pub validator_set_id: String,
     pub step: VoteStep,
     pub height: u64,
     pub round: u64,
@@ -90,6 +94,8 @@ pub struct AuthenticatedQuorumCertificate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoteTarget {
     pub chain_id: String,
+    pub protocol_version: u32,
+    pub validator_set_id: String,
     pub height: u64,
     pub step: VoteStep,
     pub round: u64,
@@ -103,7 +109,7 @@ pub struct VoteTarget {
 /// atomically before releasing signatures and protect it against rollback.
 #[derive(Debug, Default)]
 pub struct VoteGuard {
-    signed: BTreeMap<(String, u64, VoteStep, u64, String), String>,
+    signed: BTreeMap<(String, u32, String, u64, VoteStep, u64, String), String>,
 }
 
 impl ValidatorSet {
@@ -194,13 +200,15 @@ impl AuthenticatedValidatorSet {
         if self.members.is_empty() {
             return Err(ConsensusError::EmptyValidatorSet);
         }
-        if qc.chain_id.is_empty() || qc.block_hash.is_empty() {
+        if qc.chain_id.is_empty() || qc.validator_set_id.is_empty() || qc.block_hash.is_empty() {
             return Err(ConsensusError::EmptyField);
         }
 
         let mut seen = BTreeSet::new();
         for vote in &qc.votes {
             if vote.chain_id != qc.chain_id
+                || vote.protocol_version != qc.protocol_version
+                || vote.validator_set_id != qc.validator_set_id
                 || vote.step != qc.step
                 || vote.height != qc.height
                 || vote.round != qc.round
@@ -241,6 +249,8 @@ impl VoteGuard {
     ) -> Result<Vote, ConsensusError> {
         let vote = Vote::sign(
             target.chain_id,
+            target.protocol_version,
+            target.validator_set_id,
             target.height,
             target.step,
             target.round,
@@ -250,6 +260,8 @@ impl VoteGuard {
         )?;
         let slot = (
             vote.chain_id.clone(),
+            vote.protocol_version,
+            vote.validator_set_id.clone(),
             vote.height,
             vote.step,
             vote.round,
@@ -269,6 +281,8 @@ impl VoteGuard {
 impl Vote {
     pub fn sign(
         chain_id: impl Into<String>,
+        protocol_version: u32,
+        validator_set_id: impl Into<String>,
         height: u64,
         step: VoteStep,
         round: u64,
@@ -278,6 +292,8 @@ impl Vote {
     ) -> Result<Self, ConsensusError> {
         let mut vote = Self {
             chain_id: chain_id.into(),
+            protocol_version,
+            validator_set_id: validator_set_id.into(),
             step,
             height,
             round,
@@ -285,7 +301,11 @@ impl Vote {
             validator_id: validator_id.into(),
             signature: Vec::new(),
         };
-        if vote.chain_id.is_empty() || vote.block_hash.is_empty() || vote.validator_id.is_empty() {
+        if vote.chain_id.is_empty()
+            || vote.validator_set_id.is_empty()
+            || vote.block_hash.is_empty()
+            || vote.validator_id.is_empty()
+        {
             return Err(ConsensusError::EmptyField);
         }
         vote.signature = key.sign(&vote.signing_bytes()).to_bytes().to_vec();
@@ -297,6 +317,8 @@ impl Vote {
     pub fn signing_bytes(&self) -> Vec<u8> {
         let mut out = b"REV:ECLIPSE:VOTE:V1\0".to_vec();
         encode_string(&mut out, &self.chain_id);
+        out.extend_from_slice(&self.protocol_version.to_be_bytes());
+        encode_string(&mut out, &self.validator_set_id);
         out.push(self.step.as_byte());
         out.extend_from_slice(&self.height.to_be_bytes());
         out.extend_from_slice(&self.round.to_be_bytes());
@@ -341,6 +363,8 @@ mod authenticated_tests {
             .map(|(i, key)| {
                 Vote::sign(
                     "rev-test-chain",
+                    1,
+                    "validators-v1",
                     7,
                     VoteStep::Precommit,
                     2,
@@ -373,6 +397,8 @@ mod authenticated_tests {
         signed[0].signature.pop();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -389,7 +415,7 @@ mod authenticated_tests {
     fn empty_chain_identifier_cannot_be_signed() {
         let key = SigningKey::from_bytes(&[4; 32]);
         assert_eq!(
-            Vote::sign("", 1, VoteStep::Prevote, 0, "block", "v1", &key),
+            Vote::sign("", 1, "validators-v1", 1, VoteStep::Prevote, 0, "block", "v1", &key),
             Err(ConsensusError::EmptyField)
         );
     }
@@ -400,6 +426,8 @@ mod authenticated_tests {
         let mut guard = VoteGuard::default();
         let make_target = |block_hash: &str| VoteTarget {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             height: 9,
             step: VoteStep::Prevote,
             round: 1,
@@ -418,10 +446,12 @@ mod authenticated_tests {
     #[test]
     fn vote_signing_payload_matches_v1_vector() {
         let key = SigningKey::from_bytes(&[9; 32]);
-        let vote = Vote::sign("c", 1, VoteStep::Prevote, 2, "b", "v", &key).unwrap();
+        let vote = Vote::sign("c", 1, "set", 1, VoteStep::Prevote, 2, "b", "v", &key).unwrap();
         let expected = concat!(
             "5245563a45434c495053453a564f54453a563100",
             "0000000163",
+            "00000001",
+            "0000000d76616c696461746f72732d7631",
             "01",
             "0000000000000001",
             "0000000000000002",
@@ -436,6 +466,8 @@ mod authenticated_tests {
         let (keys, validators) = fixture();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -452,6 +484,8 @@ mod authenticated_tests {
         signed[0].signature[0] ^= 0x80;
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -471,6 +505,8 @@ mod authenticated_tests {
         signed[1] = signed[0].clone();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -490,6 +526,8 @@ mod authenticated_tests {
         signed[0].validator_id = "unknown".into();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -507,6 +545,8 @@ mod authenticated_tests {
         let (keys, validators) = fixture();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "different-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -526,6 +566,8 @@ mod authenticated_tests {
         signed[0].step = VoteStep::Prevote;
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -545,6 +587,8 @@ mod authenticated_tests {
         signed[0].round = 3;
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
@@ -563,6 +607,8 @@ mod authenticated_tests {
         let signed = votes(&keys[..2]);
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v1".into(),
             step: VoteStep::Precommit,
             height: 7,
             round: 2,
