@@ -7,6 +7,7 @@
 pub mod consensus;
 pub mod hash;
 pub mod ledger;
+pub mod persistence;
 
 pub use ledger::{AccountId, Block, Chain, LedgerError, Transaction};
 
