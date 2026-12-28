@@ -195,7 +195,7 @@ A quorum certificate is valid only if every included vote is individually valid,
 
 ### 4.6 Durable signer safety
 
-The current in-memory VoteGuard is only a unit-test building block. It does not provide durable anti-equivocation.
+The current in-memory VoteGuard is only a unit-test building block. It does not provide durable anti-equivocation. The authenticated vote verifier now checks the configured protocol version and validator-set identifier as well as binding both into each signed payload.
 
 The production signer must maintain a crash-safe signing record containing at least:
 - chain and protocol domain;
