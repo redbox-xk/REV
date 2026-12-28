@@ -44,7 +44,9 @@ mod tests {
     #[test]
     fn replayed_nonce_is_rejected() {
         let mut chain = Chain::new([("alice".to_string(), 100)]);
-        chain.append_block(vec![Transaction::transfer("alice", "bob", 1, 0)], 1).unwrap();
+        chain
+            .append_block(vec![Transaction::transfer("alice", "bob", 1, 0)], 1)
+            .unwrap();
 
         let replay = Transaction::transfer("alice", "carol", 1, 0);
         assert!(chain.append_block(vec![replay], 2).is_err());
@@ -60,10 +62,7 @@ mod tests {
     #[test]
     fn quorum_requires_more_than_two_thirds() {
         let set = ValidatorSet::new(vec!["v1", "v2", "v3", "v4"]);
-        let qc = QuorumCertificate::new(
-            "block-hash",
-            vec!["v1".into(), "v2".into(), "v3".into()],
-        );
+        let qc = QuorumCertificate::new("block-hash", vec!["v1".into(), "v2".into(), "v3".into()]);
         assert!(set.verify_simulated(&qc).is_ok());
     }
 
