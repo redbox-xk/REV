@@ -209,7 +209,10 @@ impl Vote {
             validator_id: validator_id.into(),
             signature: Vec::new(),
         };
-        if vote.chain_id.is_empty() || vote.block_hash.is_empty() || vote.validator_id.is_empty() {
+        if vote.chain_id.is_empty()
+            || vote.block_hash.is_empty()
+            || vote.validator_id.is_empty()
+        {
             return Err(ConsensusError::EmptyField);
         }
         vote.signature = key.sign(&vote.signing_bytes()).to_bytes().to_vec();
@@ -258,7 +261,10 @@ mod authenticated_tests {
         keys.iter()
             .take(3)
             .enumerate()
-            .map(|(i, key)| Vote::sign("rev-test-chain", 7, 2, "block-abc", format!("v{}", i + 1), key).unwrap())
+            .map(|(i, key)| {
+                Vote::sign("rev-test-chain", 7, 2, "block-abc", format!("v{}", i + 1), key)
+                    .unwrap()
+            })
             .collect()
     }
 
@@ -281,6 +287,7 @@ mod authenticated_tests {
         let mut signed = votes(&keys);
         signed[0].signature[0] ^= 0x80;
         let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
