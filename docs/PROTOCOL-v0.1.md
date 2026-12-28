@@ -45,7 +45,7 @@ Production design must freeze the V1 encoding with published byte-level test vec
 
 ECLIPSE now includes an authenticated-voting building block. Validators are identified by configured Ed25519 public keys. A V1 vote signature binds the height, round, block hash, and validator identifier using a domain-separated, length-prefixed canonical payload. A certificate verifier rejects invalid signatures, unknown validators, duplicate validator votes, conflicting height/round/block fields, and certificates that do not exceed the strict >2/3 validator-count threshold. The earlier count-only simulator remains explicitly simulation-only.
 
-This is not yet a Byzantine fault tolerant protocol. The implementation does not implement proposal dissemination, leader selection, persistent locks, commit rules, equivocation evidence/slashing, view changes, timeouts, networking, validator-set transitions, or recovery. The signed payload also needs a finalized chain identifier and protocol/network domain before deployment.
+This is not yet a Byzantine fault tolerant protocol. The implementation does not implement proposal dissemination, leader selection, persistent locks, commit rules, equivocation evidence/slashing, view changes, timeouts, networking, validator-set transitions, or recovery. The signed payload includes an explicit chain identifier to prevent cross-chain vote replay. The deployment specification must still assign and govern unique chain identifiers and finalize network/version domain rules before deployment.
 
 Before any testnet, the protocol must state:
 - Validator admission and removal.
