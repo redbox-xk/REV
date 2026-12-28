@@ -443,7 +443,17 @@ mod authenticated_tests {
     fn empty_chain_identifier_cannot_be_signed() {
         let key = SigningKey::from_bytes(&[4; 32]);
         assert_eq!(
-            Vote::sign("", 1, "validators-v1", 1, VoteStep::Prevote, 0, "block", "v1", &key),
+            Vote::sign(
+                "",
+                1,
+                "validators-v1",
+                1,
+                VoteStep::Prevote,
+                0,
+                "block",
+                "v1",
+                &key
+            ),
             Err(ConsensusError::EmptyField)
         );
     }
