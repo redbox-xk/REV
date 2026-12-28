@@ -50,6 +50,7 @@ pub struct AuthenticatedValidatorSet {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vote {
+    pub chain_id: String,
     pub height: u64,
     pub round: u64,
     pub block_hash: String,
@@ -59,6 +60,7 @@ pub struct Vote {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthenticatedQuorumCertificate {
+    pub chain_id: String,
     pub height: u64,
     pub round: u64,
     pub block_hash: String,
@@ -153,13 +155,14 @@ impl AuthenticatedValidatorSet {
         if self.members.is_empty() {
             return Err(ConsensusError::EmptyValidatorSet);
         }
-        if qc.block_hash.is_empty() {
+        if qc.chain_id.is_empty() || qc.block_hash.is_empty() {
             return Err(ConsensusError::EmptyField);
         }
 
         let mut seen = BTreeSet::new();
         for vote in &qc.votes {
-            if vote.height != qc.height
+            if vote.chain_id != qc.chain_id
+                || vote.height != qc.height
                 || vote.round != qc.round
                 || vote.block_hash != qc.block_hash
             {
@@ -191,6 +194,7 @@ impl AuthenticatedValidatorSet {
 
 impl Vote {
     pub fn sign(
+        chain_id: impl Into<String>,
         height: u64,
         round: u64,
         block_hash: impl Into<String>,
@@ -198,13 +202,14 @@ impl Vote {
         key: &SigningKey,
     ) -> Result<Self, ConsensusError> {
         let mut vote = Self {
+            chain_id: chain_id.into(),
             height,
             round,
             block_hash: block_hash.into(),
             validator_id: validator_id.into(),
             signature: Vec::new(),
         };
-        if vote.block_hash.is_empty() || vote.validator_id.is_empty() {
+        if vote.chain_id.is_empty() || vote.block_hash.is_empty() || vote.validator_id.is_empty() {
             return Err(ConsensusError::EmptyField);
         }
         vote.signature = key.sign(&vote.signing_bytes()).to_bytes().to_vec();
@@ -215,6 +220,7 @@ impl Vote {
     /// strings are UTF-8 with u32 big-endian byte lengths.
     pub fn signing_bytes(&self) -> Vec<u8> {
         let mut out = b"REV:ECLIPSE:VOTE:V1\0".to_vec();
+        encode_string(&mut out, &self.chain_id);
         out.extend_from_slice(&self.height.to_be_bytes());
         out.extend_from_slice(&self.round.to_be_bytes());
         encode_string(&mut out, &self.block_hash);
@@ -252,7 +258,7 @@ mod authenticated_tests {
         keys.iter()
             .take(3)
             .enumerate()
-            .map(|(i, key)| Vote::sign(7, 2, "block-abc", format!("v{}", i + 1), key).unwrap())
+            .map(|(i, key)| Vote::sign("rev-test-chain", 7, 2, "block-abc", format!("v{}", i + 1), key).unwrap())
             .collect()
     }
 
@@ -260,6 +266,7 @@ mod authenticated_tests {
     fn valid_signed_quorum_certificate_is_accepted() {
         let (keys, validators) = fixture();
         let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -316,6 +323,22 @@ mod authenticated_tests {
         assert_eq!(
             validators.verify_certificate(&qc),
             Err(ConsensusError::UnknownValidator)
+        );
+    }
+
+    #[test]
+    fn cross_chain_vote_replay_is_rejected() {
+        let (keys, validators) = fixture();
+        let qc = AuthenticatedQuorumCertificate {
+            chain_id: "different-chain".into(),
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: votes(&keys),
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::ConflictingVotes)
         );
     }
 
