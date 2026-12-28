@@ -48,9 +48,25 @@ pub struct AuthenticatedValidatorSet {
     members: BTreeMap<String, VerifyingKey>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoteStep {
+    Prevote,
+    Precommit,
+}
+
+impl VoteStep {
+    fn as_byte(self) -> u8 {
+        match self {
+            Self::Prevote => 1,
+            Self::Precommit => 2,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vote {
     pub chain_id: String,
+    pub step: VoteStep,
     pub height: u64,
     pub round: u64,
     pub block_hash: String,
@@ -61,6 +77,7 @@ pub struct Vote {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthenticatedQuorumCertificate {
     pub chain_id: String,
+    pub step: VoteStep,
     pub height: u64,
     pub round: u64,
     pub block_hash: String,
@@ -162,6 +179,7 @@ impl AuthenticatedValidatorSet {
         let mut seen = BTreeSet::new();
         for vote in &qc.votes {
             if vote.chain_id != qc.chain_id
+                || vote.step != qc.step
                 || vote.height != qc.height
                 || vote.round != qc.round
                 || vote.block_hash != qc.block_hash
@@ -196,6 +214,7 @@ impl Vote {
     pub fn sign(
         chain_id: impl Into<String>,
         height: u64,
+        step: VoteStep,
         round: u64,
         block_hash: impl Into<String>,
         validator_id: impl Into<String>,
@@ -203,6 +222,7 @@ impl Vote {
     ) -> Result<Self, ConsensusError> {
         let mut vote = Self {
             chain_id: chain_id.into(),
+            step,
             height,
             round,
             block_hash: block_hash.into(),
@@ -221,6 +241,7 @@ impl Vote {
     pub fn signing_bytes(&self) -> Vec<u8> {
         let mut out = b"REV:ECLIPSE:VOTE:V1\0".to_vec();
         encode_string(&mut out, &self.chain_id);
+        out.push(self.step.as_byte());
         out.extend_from_slice(&self.height.to_be_bytes());
         out.extend_from_slice(&self.round.to_be_bytes());
         encode_string(&mut out, &self.block_hash);
@@ -238,7 +259,9 @@ fn encode_string(out: &mut Vec<u8>, value: &str) {
 
 #[cfg(test)]
 mod authenticated_tests {
-    use super::{AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote};
+    use super::{
+        AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote, VoteStep,
+    };
     use ed25519_dalek::SigningKey;
 
     fn fixture() -> (Vec<SigningKey>, AuthenticatedValidatorSet) {
@@ -263,6 +286,7 @@ mod authenticated_tests {
                     "rev-test-chain",
                     7,
                     2,
+                    VoteStep::Precommit,
                     "block-abc",
                     format!("v{}", i + 1),
                     key,
@@ -277,6 +301,7 @@ mod authenticated_tests {
         let (keys, validators) = fixture();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -292,6 +317,7 @@ mod authenticated_tests {
         signed[0].signature[0] ^= 0x80;
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -310,6 +336,7 @@ mod authenticated_tests {
         signed[1] = signed[0].clone();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -328,6 +355,7 @@ mod authenticated_tests {
         signed[0].validator_id = "unknown".into();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -344,6 +372,7 @@ mod authenticated_tests {
         let (keys, validators) = fixture();
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "different-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -362,6 +391,7 @@ mod authenticated_tests {
         signed[0].round = 3;
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -379,6 +409,7 @@ mod authenticated_tests {
         let signed = votes(&keys[..2]);
         let qc = AuthenticatedQuorumCertificate {
             chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
