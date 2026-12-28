@@ -297,6 +297,22 @@ mod authenticated_tests {
     }
 
     #[test]
+    fn vote_signing_payload_matches_v1_vector() {
+        let key = SigningKey::from_bytes(&[9; 32]);
+        let vote = Vote::sign("c", 1, VoteStep::Prevote, 2, "b", "v", &key).unwrap();
+        let expected = concat!(
+            "5245563a45434c495053453a564f54453a563100",
+            "0000000163",
+            "01",
+            "0000000000000001",
+            "0000000000000002",
+            "0000000162",
+            "0000000176"
+        );
+        assert_eq!(hex::encode(vote.signing_bytes()), expected);
+    }
+
+    #[test]
     fn valid_signed_quorum_certificate_is_accepted() {
         let (keys, validators) = fixture();
         let qc = AuthenticatedQuorumCertificate {
