@@ -7,6 +7,15 @@ use thiserror::Error;
 
 pub type AccountId = String;
 
+fn put_bytes(out: &mut Vec<u8>, value: &[u8]) {
+    out.extend_from_slice(&(value.len() as u64).to_be_bytes());
+    out.extend_from_slice(value);
+}
+
+fn put_string(out: &mut Vec<u8>, value: &str) {
+    put_bytes(out, value.as_bytes());
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Transaction {
     pub from: AccountId,
@@ -30,9 +39,18 @@ impl Transaction {
         }
     }
 
+    /// Protocol-defined, language-independent transaction encoding.
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut out = b"REV/TRANSACTION/V1".to_vec();
+        put_string(&mut out, &self.from);
+        put_string(&mut out, &self.to);
+        out.extend_from_slice(&self.amount.to_be_bytes());
+        out.extend_from_slice(&self.nonce.to_be_bytes());
+        out
+    }
+
     pub fn hash(&self) -> String {
-        let bytes = serde_json::to_vec(self).expect("serializing a transaction cannot fail");
-        digest(b"REV/ORIGIN/TRANSACTION/V0", &bytes)
+        digest(b"REV/ORIGIN/TRANSACTION/V1", &self.canonical_bytes())
     }
 }
 
@@ -59,9 +77,21 @@ impl Block {
         }
     }
 
+    /// Protocol-defined block encoding. Transaction order is consensus-critical.
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut out = b"REV/BLOCK/V1".to_vec();
+        out.extend_from_slice(&self.height.to_be_bytes());
+        put_string(&mut out, &self.parent_hash);
+        out.extend_from_slice(&self.timestamp.to_be_bytes());
+        out.extend_from_slice(&(self.transactions.len() as u64).to_be_bytes());
+        for tx in &self.transactions {
+            put_bytes(&mut out, &tx.canonical_bytes());
+        }
+        out
+    }
+
     pub fn hash(&self) -> String {
-        let bytes = serde_json::to_vec(self).expect("serializing a block cannot fail");
-        digest(b"REV/ORIGIN/BLOCK/V0", &bytes)
+        digest(b"REV/ORIGIN/BLOCK/V1", &self.canonical_bytes())
     }
 }
 
@@ -100,11 +130,25 @@ impl Chain {
         I: IntoIterator<Item = (K, u64)>,
         K: Into<String>,
     {
-        let balances = allocations
+        let balances: BTreeMap<AccountId, u64> = allocations
             .into_iter()
             .map(|(key, value)| (key.into(), value))
             .collect();
-        let genesis = Block::new(0, "REV_GENESIS_V0", Vec::new(), 0);
+
+        let mut genesis_bytes = b"REV/GENESIS/ALLOCATIONS/V1".to_vec();
+        genesis_bytes.extend_from_slice(&(balances.len() as u64).to_be_bytes());
+        for (account, balance) in &balances {
+            put_string(&mut genesis_bytes, account);
+            genesis_bytes.extend_from_slice(&balance.to_be_bytes());
+        }
+        let allocation_commitment = digest(b"REV/ORIGIN/GENESIS/V1", &genesis_bytes);
+        let genesis = Block::new(
+            0,
+            format!("REV_GENESIS_V1:{allocation_commitment}"),
+            Vec::new(),
+            0,
+        );
+
         Self {
             balances,
             nonces: BTreeMap::new(),
@@ -180,5 +224,42 @@ impl Chain {
         self.nonces = next_nonces;
         self.blocks.push(block);
         Ok(block_hash)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, Chain, Transaction};
+
+    #[test]
+    fn canonical_transaction_encoding_is_stable() {
+        let tx = Transaction::transfer("alice", "bob", 7, 3);
+        assert_eq!(
+            hex::encode(tx.canonical_bytes()),
+            "5245562f5452414e53414354494f4e2f56310000000000000005616c6963650000000000000003626f6200000000000000070000000000000003"
+        );
+    }
+
+    #[test]
+    fn canonical_block_encoding_preserves_transaction_order() {
+        let first = Transaction::transfer("alice", "bob", 1, 0);
+        let second = Transaction::transfer("alice", "carol", 1, 1);
+        let a = Block::new(1, "parent", vec![first.clone(), second.clone()], 10);
+        let b = Block::new(1, "parent", vec![second, first], 10);
+        assert_ne!(a.hash(), b.hash());
+    }
+
+    #[test]
+    fn genesis_commitment_changes_with_allocations() {
+        let a = Chain::new([("alice", 100)]);
+        let b = Chain::new([("alice", 101)]);
+        assert_ne!(a.tip_hash(), b.tip_hash());
+    }
+
+    #[test]
+    fn allocation_input_order_does_not_change_genesis() {
+        let a = Chain::new([("alice", 100), ("bob", 20)]);
+        let b = Chain::new([("bob", 20), ("alice", 100)]);
+        assert_eq!(a.tip_hash(), b.tip_hash());
     }
 }
