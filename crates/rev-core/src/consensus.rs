@@ -125,8 +125,8 @@ impl AuthenticatedValidatorSet {
             if id.is_empty() {
                 return Err(ConsensusError::EmptyField);
             }
-            let key = VerifyingKey::from_bytes(&bytes)
-                .map_err(|_| ConsensusError::InvalidPublicKey)?;
+            let key =
+                VerifyingKey::from_bytes(&bytes).map_err(|_| ConsensusError::InvalidPublicKey)?;
             if keys.insert(id, key).is_some() {
                 return Err(ConsensusError::DuplicateVoter);
             }
@@ -232,9 +232,7 @@ fn encode_string(out: &mut Vec<u8>, value: &str) {
 
 #[cfg(test)]
 mod authenticated_tests {
-    use super::{
-        AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote,
-    };
+    use super::{AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote};
     use ed25519_dalek::SigningKey;
 
     fn fixture() -> (Vec<SigningKey>, AuthenticatedValidatorSet) {
