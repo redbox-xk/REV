@@ -484,7 +484,18 @@ mod authenticated_tests {
     #[test]
     fn vote_signing_payload_matches_v1_vector() {
         let key = SigningKey::from_bytes(&[9; 32]);
-        let vote = Vote::sign("c", 1, "validators-v1", 1, VoteStep::Prevote, 2, "b", "v", &key).unwrap();
+        let vote = Vote::sign(
+            "c",
+            1,
+            "validators-v1",
+            1,
+            VoteStep::Prevote,
+            2,
+            "b",
+            "v",
+            &key,
+        )
+        .unwrap();
         let expected = concat!(
             "5245563a45434c495053453a564f54453a563100",
             "0000000163",
