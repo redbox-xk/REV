@@ -25,6 +25,8 @@ pub struct QuorumCertificate {
 pub enum ConsensusError {
     #[error("validator set must not be empty")]
     EmptyValidatorSet,
+    #[error("protocol version zero is reserved")]
+    InvalidProtocolVersion,
     #[error("certificate contains duplicate voters")]
     DuplicateVoter,
     #[error("certificate contains an unknown validator")]
@@ -47,6 +49,8 @@ pub enum ConsensusError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthenticatedValidatorSet {
+    protocol_version: u32,
+    validator_set_id: String,
     members: BTreeMap<String, VerifyingKey>,
 }
 
@@ -161,11 +165,22 @@ impl QuorumCertificate {
 
 impl AuthenticatedValidatorSet {
     /// Constructs a validator set from validator IDs and 32-byte Ed25519 keys.
-    pub fn new<I, S>(members: I) -> Result<Self, ConsensusError>
+    pub fn new<I, S>(
+        protocol_version: u32,
+        validator_set_id: impl Into<String>,
+        members: I,
+    ) -> Result<Self, ConsensusError>
     where
         I: IntoIterator<Item = (S, [u8; 32])>,
         S: Into<String>,
     {
+        if protocol_version == 0 {
+            return Err(ConsensusError::InvalidProtocolVersion);
+        }
+        let validator_set_id = validator_set_id.into();
+        if validator_set_id.is_empty() {
+            return Err(ConsensusError::EmptyField);
+        }
         let mut keys = BTreeMap::new();
         for (id, bytes) in members {
             let id = id.into();
@@ -181,7 +196,11 @@ impl AuthenticatedValidatorSet {
         if keys.is_empty() {
             return Err(ConsensusError::EmptyValidatorSet);
         }
-        Ok(Self { members: keys })
+        Ok(Self {
+            protocol_version,
+            validator_set_id,
+            members: keys,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -200,8 +219,14 @@ impl AuthenticatedValidatorSet {
         if self.members.is_empty() {
             return Err(ConsensusError::EmptyValidatorSet);
         }
-        if qc.chain_id.is_empty() || qc.validator_set_id.is_empty() || qc.block_hash.is_empty() {
+        if qc.chain_id.is_empty() || qc.block_hash.is_empty() {
             return Err(ConsensusError::EmptyField);
+        }
+
+        if qc.protocol_version != self.protocol_version
+            || qc.validator_set_id != self.validator_set_id
+        {
+            return Err(ConsensusError::ConflictingVotes);
         }
 
         let mut seen = BTreeSet::new();
@@ -348,6 +373,8 @@ mod authenticated_tests {
             .map(|seed| SigningKey::from_bytes(&[seed; 32]))
             .collect();
         let validators = AuthenticatedValidatorSet::new(
+            1,
+            "validators-v1",
             keys.iter()
                 .enumerate()
                 .map(|(i, key)| (format!("v{}", i + 1), key.verifying_key().to_bytes())),
@@ -379,14 +406,15 @@ mod authenticated_tests {
 
     #[test]
     fn empty_authenticated_validator_set_is_rejected() {
-        let result = AuthenticatedValidatorSet::new(Vec::<(String, [u8; 32])>::new());
+        let result =
+            AuthenticatedValidatorSet::new(1, "validators-v1", Vec::<(String, [u8; 32])>::new());
         assert_eq!(result, Err(ConsensusError::EmptyValidatorSet));
     }
 
     #[test]
     fn duplicate_authenticated_validator_id_is_rejected() {
         let key = SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes();
-        let result = AuthenticatedValidatorSet::new([("v1", key), ("v1", key)]);
+        let result = AuthenticatedValidatorSet::new(1, "validators-v1", [("v1", key), ("v1", key)]);
         assert_eq!(result, Err(ConsensusError::DuplicateVoter));
     }
 
