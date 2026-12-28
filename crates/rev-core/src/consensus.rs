@@ -233,15 +233,7 @@ impl VoteGuard {
         validator_id: impl Into<String>,
         key: &SigningKey,
     ) -> Result<Vote, ConsensusError> {
-        let vote = Vote::sign(
-            chain_id,
-            height,
-            step,
-            round,
-            block_hash,
-            validator_id,
-            key,
-        )?;
+        let vote = Vote::sign(chain_id, height, step, round, block_hash, validator_id, key)?;
         let slot = (
             vote.chain_id.clone(),
             vote.height,
@@ -352,10 +344,26 @@ mod authenticated_tests {
         let key = SigningKey::from_bytes(&[5; 32]);
         let mut guard = VoteGuard::default();
         let first = guard
-            .sign_once("rev-test-chain", 9, VoteStep::Prevote, 1, "block-a", "v1", &key)
+            .sign_once(
+                "rev-test-chain",
+                9,
+                VoteStep::Prevote,
+                1,
+                "block-a",
+                "v1",
+                &key,
+            )
             .unwrap();
         let repeated = guard
-            .sign_once("rev-test-chain", 9, VoteStep::Prevote, 1, "block-a", "v1", &key)
+            .sign_once(
+                "rev-test-chain",
+                9,
+                VoteStep::Prevote,
+                1,
+                "block-a",
+                "v1",
+                &key,
+            )
             .unwrap();
         assert_eq!(first, repeated);
         assert_eq!(
