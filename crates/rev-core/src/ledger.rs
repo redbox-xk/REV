@@ -85,7 +85,7 @@ pub enum LedgerError {
     BalanceOverflow,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Chain {
     balances: BTreeMap<AccountId, u64>,
     nonces: BTreeMap<AccountId, u64>,
