@@ -86,6 +86,17 @@ pub struct AuthenticatedQuorumCertificate {
     pub votes: Vec<Vote>,
 }
 
+/// All consensus fields bound into a validator vote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoteTarget {
+    pub chain_id: String,
+    pub height: u64,
+    pub step: VoteStep,
+    pub round: u64,
+    pub block_hash: String,
+    pub validator_id: String,
+}
+
 /// In-memory guard against signing conflicting blocks in the same vote slot.
 ///
 /// This guard is process-local. A production signer must persist this state
