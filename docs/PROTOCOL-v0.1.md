@@ -57,6 +57,25 @@ Before any testnet, the protocol must state:
 - Safety and liveness arguments.
 - Validator-set transition rules.
 
+
+### ECLIPSE vote payload V1 test vector
+
+The canonical signed payload is the byte concatenation of the ASCII domain tag `REV:ECLIPSE:VOTE:V1\0`, a u32 big-endian length-prefixed UTF-8 chain ID, one step byte (`01` prevote, `02` precommit), u64 big-endian height, u64 big-endian round, then u32 length-prefixed UTF-8 block hash and validator ID.
+
+For chain ID `c`, height `1`, prevote, round `2`, block hash `b`, and validator ID `v`, the expected payload is:
+
+```text
+5245563a45434c495053453a564f54453a563100
+0000000163
+01
+0000000000000001
+0000000000000002
+0000000162
+0000000176
+```
+
+This vector validates encoding only; it is not a signature or a consensus-safety proof.
+
 ## 7. Monetary policy boundary
 
 No native currency issuance, rewards, fees, staking, treasury, or supply limit is enabled in the prototype. EQUILIBRIUM requires a separate economic specification and adversarial incentive analysis.
