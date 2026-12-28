@@ -53,7 +53,10 @@ pub fn save_snapshot(path: impl AsRef<Path>, chain: &Chain) -> Result<(), Persis
 
     let temp_path = temporary_path(path);
     let write_result = (|| -> Result<(), PersistenceError> {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&temp_path)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
@@ -75,7 +78,9 @@ pub fn load_snapshot(path: impl AsRef<Path>) -> Result<Chain, PersistenceError> 
     let snapshot: Snapshot = serde_json::from_slice(&bytes)?;
 
     if snapshot.format_version != FORMAT_VERSION {
-        return Err(PersistenceError::UnsupportedVersion(snapshot.format_version));
+        return Err(PersistenceError::UnsupportedVersion(
+            snapshot.format_version,
+        ));
     }
 
     let state_bytes = serde_json::to_vec(&snapshot.state)?;
@@ -89,18 +94,31 @@ pub fn load_snapshot(path: impl AsRef<Path>) -> Result<Chain, PersistenceError> 
 
 fn temporary_path(path: &Path) -> PathBuf {
     let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("snapshot");
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("snapshot");
     path.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), sequence))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{load_snapshot, save_snapshot, PersistenceError};
-    use crate::{ledger::{Chain, Transaction}, persistence::FORMAT_VERSION};
-    use std::{fs, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+    use crate::{
+        ledger::{Chain, Transaction},
+        persistence::FORMAT_VERSION,
+    };
+    use std::{
+        fs,
+        path::PathBuf,
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     fn test_path(label: &str) -> PathBuf {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         std::env::temp_dir().join(format!("rev-{label}-{}-{nonce}.json", std::process::id()))
     }
 
@@ -108,7 +126,9 @@ mod tests {
     fn snapshot_round_trip_preserves_ledger_state() {
         let path = test_path("roundtrip");
         let mut chain = Chain::new([("alice", 100)]);
-        chain.append_block(vec![Transaction::transfer("alice", "bob", 40, 0)], 10).unwrap();
+        chain
+            .append_block(vec![Transaction::transfer("alice", "bob", 40, 0)], 10)
+            .unwrap();
 
         save_snapshot(&path, &chain).unwrap();
         let restored = load_snapshot(&path).unwrap();
@@ -132,7 +152,10 @@ mod tests {
         value["state"]["balances"]["alice"] = serde_json::json!(999);
         fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
 
-        assert!(matches!(load_snapshot(&path), Err(PersistenceError::ChecksumMismatch)));
+        assert!(matches!(
+            load_snapshot(&path),
+            Err(PersistenceError::ChecksumMismatch)
+        ));
         let _ = fs::remove_file(path);
     }
 
