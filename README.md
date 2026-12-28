@@ -1,0 +1,53 @@
+# REV — Revolutionary Evolution
+
+> **The old world was built on trust. The next will be built on verification.**
+
+REV is an independent Layer-1 blockchain research and engineering project. Its purpose is to investigate a distinct protocol architecture for deterministic state transition, accountable validator agreement, cryptographic commitments, and transparent monetary rules.
+
+**Status:** Genesis research / experimental prototype.  
+**Network:** Not launched. No mainnet, public testnet, token, or production consensus currently exists.
+
+## Principles
+
+- **Independent:** a purpose-built protocol, not an Ethereum token or an assumed fork.
+- **Verifiable:** every accepted state transition must be independently reproducible.
+- **Explicit:** consensus, monetary rules, trust assumptions, and upgrade powers are documented.
+- **Conservative:** established cryptographic primitives are used in prototypes until any replacement survives independent cryptanalysis.
+- **Auditable:** no claim of novelty, security, decentralization, or performance without evidence.
+
+## Research architecture
+
+| Designation | Responsibility | Current status |
+|---|---|---|
+| ORIGIN | Ledger and deterministic state transition | Prototype target |
+| ECLIPSE | Byzantine validator agreement | Specification research |
+| ABYSS | Cryptographic research track | No original primitive approved |
+| NEXUS | Deterministic execution | Future module |
+| EQUILIBRIUM | Monetary policy and incentives | Economics research |
+| ASCENSION | Governance and protocol upgrades | Specification research |
+
+## Repository map
+
+- `docs/PROTOCOL-v0.1.md` — initial protocol boundary and invariants
+- `docs/THREAT-MODEL.md` — adversary model and security requirements
+- `docs/RESEARCH-REGISTER.md` — prior-art and originality register
+- `crates/rev-core/` — experimental Rust ledger and commitment prototype
+
+## Build
+
+Requires a current stable Rust toolchain.
+
+```bash
+cargo test --workspace
+cargo run -p rev-core --example local_demo
+```
+
+## Important security notice
+
+This repository is experimental research software. The prototype hash uses SHA-256 as a well-studied placeholder; it is **not** the proposed ABYSS construction. The validator certificate model is a local simulation, not a network consensus protocol. Do not use this software to hold funds, secure production assets, or operate validators with economic value.
+
+## Development rule
+
+A novel construction is not presumed secure because it is new or complex. Every proposed primitive and consensus change requires a written specification, reproducible tests, attack analysis, and independent review before it can be considered for a public network.
+
+See [the protocol specification](docs/PROTOCOL-v0.1.md) and [the threat model](docs/THREAT-MODEL.md).
