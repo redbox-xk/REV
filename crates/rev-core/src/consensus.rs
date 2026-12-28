@@ -285,8 +285,8 @@ mod authenticated_tests {
                 Vote::sign(
                     "rev-test-chain",
                     7,
-                    2,
                     VoteStep::Precommit,
+                    2,
                     "block-abc",
                     format!("v{}", i + 1),
                     key,
