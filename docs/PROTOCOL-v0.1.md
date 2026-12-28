@@ -43,7 +43,9 @@ Production design must freeze the V1 encoding with published byte-level test vec
 
 ## 6. Consensus research boundary
 
-ECLIPSE is not yet specified as a Byzantine fault tolerant protocol. The code currently checks only a >2/3 quorum count over a configured validator set. It does not authenticate votes or implement rounds, locks, equivocation handling, leader selection, view changes, networking, or recovery.
+ECLIPSE now includes an authenticated-voting building block. Validators are identified by configured Ed25519 public keys. A V1 vote signature binds the height, round, block hash, and validator identifier using a domain-separated, length-prefixed canonical payload. A certificate verifier rejects invalid signatures, unknown validators, duplicate validator votes, conflicting height/round/block fields, and certificates that do not exceed the strict >2/3 validator-count threshold. The earlier count-only simulator remains explicitly simulation-only.
+
+This is not yet a Byzantine fault tolerant protocol. The implementation does not implement proposal dissemination, leader selection, persistent locks, commit rules, equivocation evidence/slashing, view changes, timeouts, networking, validator-set transitions, or recovery. The signed payload also needs a finalized chain identifier and protocol/network domain before deployment.
 
 Before any testnet, the protocol must state:
 - Validator admission and removal.
