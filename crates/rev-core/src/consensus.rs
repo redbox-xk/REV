@@ -37,18 +37,29 @@ impl ValidatorSet {
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        Self { members: members.into_iter().map(Into::into).collect() }
+        Self {
+            members: members.into_iter().map(Into::into).collect(),
+        }
     }
 
-    pub fn len(&self) -> usize { self.members.len() }
-    pub fn is_empty(&self) -> bool { self.members.is_empty() }
+    pub fn len(&self) -> usize {
+        self.members.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty()
+    }
 
     /// Checks a >2/3 voting threshold using integer arithmetic.
     /// This does not establish BFT safety; protocol assumptions are still needed.
     pub fn verify_simulated(&self, qc: &QuorumCertificate) -> Result<(), ConsensusError> {
-        if self.members.is_empty() { return Err(ConsensusError::EmptyValidatorSet); }
+        if self.members.is_empty() {
+            return Err(ConsensusError::EmptyValidatorSet);
+        }
         let voters: BTreeSet<_> = qc.voters.iter().collect();
-        if voters.len() != qc.voters.len() { return Err(ConsensusError::DuplicateVoter); }
+        if voters.len() != qc.voters.len() {
+            return Err(ConsensusError::DuplicateVoter);
+        }
         if voters.iter().any(|v| !self.members.contains(*v)) {
             return Err(ConsensusError::UnknownValidator);
         }
@@ -61,6 +72,9 @@ impl ValidatorSet {
 
 impl QuorumCertificate {
     pub fn new(block_hash: impl Into<String>, voters: Vec<String>) -> Self {
-        Self { block_hash: block_hash.into(), voters }
+        Self {
+            block_hash: block_hash.into(),
+            voters,
+        }
     }
 }
