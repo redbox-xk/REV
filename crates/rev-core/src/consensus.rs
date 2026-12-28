@@ -322,7 +322,7 @@ impl Vote {
     /// Canonical V1 signed payload. All integers are unsigned big-endian;
     /// strings are UTF-8 with u32 big-endian byte lengths.
     pub fn signing_bytes(&self) -> Vec<u8> {
-        let mut out = b"REV:ECLIPSE:VOTE:V1\\0".to_vec();
+        let mut out = b"REV:ECLIPSE:VOTE:V1\0".to_vec();
         encode_string(&mut out, &self.chain_id);
         out.extend_from_slice(&self.protocol_version.to_be_bytes());
         encode_string(&mut out, &self.validator_set_id);
