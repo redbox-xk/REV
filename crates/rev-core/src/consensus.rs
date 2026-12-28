@@ -309,6 +309,7 @@ mod authenticated_tests {
         let mut signed = votes(&keys);
         signed[1] = signed[0].clone();
         let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -326,6 +327,7 @@ mod authenticated_tests {
         let mut signed = votes(&keys);
         signed[0].validator_id = "unknown".into();
         let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -359,6 +361,7 @@ mod authenticated_tests {
         let mut signed = votes(&keys);
         signed[0].round = 3;
         let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
@@ -375,6 +378,7 @@ mod authenticated_tests {
         let (keys, validators) = fixture();
         let signed = votes(&keys[..2]);
         let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
             height: 7,
             round: 2,
             block_hash: "block-abc".into(),
