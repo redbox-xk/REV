@@ -19,8 +19,8 @@ REV is an independent Layer-1 blockchain research and engineering project. Its p
 
 | Designation | Responsibility | Current status |
 |---|---|---|
-| ORIGIN | Ledger and deterministic state transition | Prototype target |
-| ECLIPSE | Byzantine validator agreement | Specification research |
+| ORIGIN | Ledger and deterministic state transition | Experimental deterministic ledger with canonical V1 encodings and snapshot persistence |
+| ECLIPSE | Byzantine validator agreement | Ed25519 vote/QC verifier, chain and phase binding, in-memory anti-equivocation guard; no complete BFT state machine |
 | ABYSS | Cryptographic research track | No original primitive approved |
 | NEXUS | Deterministic execution | Future module |
 | EQUILIBRIUM | Monetary policy and incentives | Economics research |
@@ -31,7 +31,7 @@ REV is an independent Layer-1 blockchain research and engineering project. Its p
 - `docs/PROTOCOL-v0.1.md` — initial protocol boundary and invariants
 - `docs/THREAT-MODEL.md` — adversary model and security requirements
 - `docs/RESEARCH-REGISTER.md` — prior-art and originality register
-- `crates/rev-core/` — experimental Rust ledger and commitment prototype
+- `crates/rev-core/` — experimental Rust ledger, persistence, and authenticated validator-vote prototype
 
 ## Build
 
@@ -44,7 +44,7 @@ cargo run -p rev-core --example local_demo
 
 ## Important security notice
 
-This repository is experimental research software. The prototype hash uses SHA-256 as a well-studied placeholder; it is **not** the proposed ABYSS construction. The validator certificate model is a local simulation, not a network consensus protocol. Do not use this software to hold funds, secure production assets, or operate validators with economic value.
+This repository is experimental research software. The prototype hash uses SHA-256 as a well-studied placeholder; it is **not** the proposed ABYSS construction. The repository includes authenticated Ed25519 vote and quorum-certificate verification plus an in-memory anti-equivocation guard. These are consensus building blocks only, not a network consensus protocol: there are no proposal rounds, persistent locks, commit rules, view changes, networking, validator reconfiguration, or safety/liveness proof. Do not use this software to hold funds, secure production assets, or operate validators with economic value.
 
 ## Development rule
 
