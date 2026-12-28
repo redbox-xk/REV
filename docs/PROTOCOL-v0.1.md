@@ -62,7 +62,7 @@ Before any testnet, the protocol must state:
 
 The canonical signed payload is the byte concatenation of the ASCII domain tag `REV:ECLIPSE:VOTE:V1\0`, a u32 big-endian length-prefixed UTF-8 chain ID, u32 big-endian protocol version, a u32 big-endian length-prefixed UTF-8 validator-set ID, one step byte (`01` prevote, `02` precommit), u64 big-endian height, u64 big-endian round, then u32 length-prefixed UTF-8 block hash and validator ID.
 
-For chain ID `c`, height `1`, prevote, round `2`, block hash `b`, and validator ID `v`, the expected payload is:
+For chain ID `c`, protocol version `1`, validator-set ID `validators-v1`, height `1`, prevote, round `2`, block hash `b`, and validator ID `v`, the expected payload is:
 
 ```text
 5245563a45434c495053453a564f54453a563100
