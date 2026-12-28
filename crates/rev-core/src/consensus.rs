@@ -107,13 +107,15 @@ pub struct VoteTarget {
     pub validator_id: String,
 }
 
+type VoteSlot = (String, u32, String, u64, VoteStep, u64, String);
+
 /// In-memory guard against signing conflicting blocks in the same vote slot.
 ///
 /// This guard is process-local. A production signer must persist this state
 /// atomically before releasing signatures and protect it against rollback.
 #[derive(Debug, Default)]
 pub struct VoteGuard {
-    signed: BTreeMap<(String, u32, String, u64, VoteStep, u64, String), String>,
+    signed: BTreeMap<VoteSlot, String>,
 }
 
 impl ValidatorSet {
@@ -272,17 +274,7 @@ impl VoteGuard {
         target: VoteTarget,
         key: &SigningKey,
     ) -> Result<Vote, ConsensusError> {
-        let vote = Vote::sign(
-            target.chain_id,
-            target.protocol_version,
-            target.validator_set_id,
-            target.height,
-            target.step,
-            target.round,
-            target.block_hash,
-            target.validator_id,
-            key,
-        )?;
+        let vote = Vote::sign(target, key)?;
         let slot = (
             vote.chain_id.clone(),
             vote.protocol_version,
@@ -304,26 +296,16 @@ impl VoteGuard {
 }
 
 impl Vote {
-    pub fn sign(
-        chain_id: impl Into<String>,
-        protocol_version: u32,
-        validator_set_id: impl Into<String>,
-        height: u64,
-        step: VoteStep,
-        round: u64,
-        block_hash: impl Into<String>,
-        validator_id: impl Into<String>,
-        key: &SigningKey,
-    ) -> Result<Self, ConsensusError> {
+    pub fn sign(target: VoteTarget, key: &SigningKey) -> Result<Self, ConsensusError> {
         let mut vote = Self {
-            chain_id: chain_id.into(),
-            protocol_version,
-            validator_set_id: validator_set_id.into(),
-            step,
-            height,
-            round,
-            block_hash: block_hash.into(),
-            validator_id: validator_id.into(),
+            chain_id: target.chain_id,
+            protocol_version: target.protocol_version,
+            validator_set_id: target.validator_set_id,
+            step: target.step,
+            height: target.height,
+            round: target.round,
+            block_hash: target.block_hash,
+            validator_id: target.validator_id,
             signature: Vec::new(),
         };
         if vote.chain_id.is_empty()
@@ -340,7 +322,7 @@ impl Vote {
     /// Canonical V1 signed payload. All integers are unsigned big-endian;
     /// strings are UTF-8 with u32 big-endian byte lengths.
     pub fn signing_bytes(&self) -> Vec<u8> {
-        let mut out = b"REV:ECLIPSE:VOTE:V1\0".to_vec();
+        let mut out = b"REV:ECLIPSE:VOTE:V1\\0".to_vec();
         encode_string(&mut out, &self.chain_id);
         out.extend_from_slice(&self.protocol_version.to_be_bytes());
         encode_string(&mut out, &self.validator_set_id);
@@ -389,14 +371,16 @@ mod authenticated_tests {
             .enumerate()
             .map(|(i, key)| {
                 Vote::sign(
-                    "rev-test-chain",
-                    1,
-                    "validators-v1",
-                    7,
-                    VoteStep::Precommit,
-                    2,
-                    "block-abc",
-                    format!("v{}", i + 1),
+                    VoteTarget {
+                        chain_id: "rev-test-chain".into(),
+                        protocol_version: 1,
+                        validator_set_id: "validators-v1".into(),
+                        height: 7,
+                        step: VoteStep::Precommit,
+                        round: 2,
+                        block_hash: "block-abc".into(),
+                        validator_id: format!("v{}", i + 1),
+                    },
                     key,
                 )
                 .unwrap()
@@ -444,14 +428,16 @@ mod authenticated_tests {
         let key = SigningKey::from_bytes(&[4; 32]);
         assert_eq!(
             Vote::sign(
-                "",
-                1,
-                "validators-v1",
-                1,
-                VoteStep::Prevote,
-                0,
-                "block",
-                "v1",
+                VoteTarget {
+                    chain_id: "".into(),
+                    protocol_version: 1,
+                    validator_set_id: "validators-v1".into(),
+                    height: 1,
+                    step: VoteStep::Prevote,
+                    round: 0,
+                    block_hash: "block".into(),
+                    validator_id: "v1".into(),
+                },
                 &key
             ),
             Err(ConsensusError::EmptyField)
@@ -485,14 +471,16 @@ mod authenticated_tests {
     fn vote_signing_payload_matches_v1_vector() {
         let key = SigningKey::from_bytes(&[9; 32]);
         let vote = Vote::sign(
-            "c",
-            1,
-            "validators-v1",
-            1,
-            VoteStep::Prevote,
-            2,
-            "b",
-            "v",
+            VoteTarget {
+                chain_id: "c".into(),
+                protocol_version: 1,
+                validator_set_id: "validators-v1".into(),
+                height: 1,
+                step: VoteStep::Prevote,
+                round: 2,
+                block_hash: "b".into(),
+                validator_id: "v".into(),
+            },
             &key,
         )
         .unwrap();
