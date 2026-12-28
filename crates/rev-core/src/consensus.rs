@@ -506,6 +506,44 @@ mod authenticated_tests {
     }
 
     #[test]
+    fn certificate_from_wrong_protocol_version_is_rejected() {
+        let (keys, validators) = fixture();
+        let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
+            protocol_version: 2,
+            validator_set_id: "validators-v1".into(),
+            step: VoteStep::Precommit,
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: votes(&keys),
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::ConflictingVotes)
+        );
+    }
+
+    #[test]
+    fn certificate_from_wrong_validator_set_is_rejected() {
+        let (keys, validators) = fixture();
+        let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
+            protocol_version: 1,
+            validator_set_id: "validators-v2".into(),
+            step: VoteStep::Precommit,
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: votes(&keys),
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::ConflictingVotes)
+        );
+    }
+
+    #[test]
     fn forged_signature_is_rejected() {
         let (keys, validators) = fixture();
         let mut signed = votes(&keys);
