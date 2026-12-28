@@ -43,7 +43,7 @@ Production design must freeze the V1 encoding with published byte-level test vec
 
 ## 6. Consensus research boundary
 
-ECLIPSE now includes an authenticated-voting building block. Validators are identified by configured Ed25519 public keys. A V1 vote signature binds the chain identifier, height, consensus step (prevote or precommit), round, block hash, and validator identifier using a domain-separated, length-prefixed canonical payload. A certificate verifier rejects invalid signatures, unknown validators, duplicate validator votes, conflicting chain/height/step/round/block fields, and certificates that do not exceed the strict >2/3 validator-count threshold. A local `VoteGuard` also prevents a running signer from signing two different blocks in the same (chain, height, step, round, validator) slot. The earlier count-only simulator remains explicitly simulation-only.
+ECLIPSE now includes an authenticated-voting building block. Validators are identified by configured Ed25519 public keys. A V1 vote signature binds the chain identifier, protocol version, validator-set identifier, height, consensus step (prevote or precommit), round, block hash, and validator identifier using a domain-separated, length-prefixed canonical payload. The certificate verifier also checks the certificate's protocol version and validator-set identifier against the configured validator-set context. A certificate verifier rejects invalid signatures, unknown validators, duplicate validator votes, conflicting chain/height/step/round/block fields, and certificates that do not exceed the strict >2/3 validator-count threshold. A local `VoteGuard` also prevents a running signer from signing two different blocks in the same (chain, height, step, round, validator) slot. The earlier count-only simulator remains explicitly simulation-only.
 
 This is not yet a Byzantine fault tolerant protocol. The implementation does not implement proposal dissemination, leader selection, persistent locks, commit rules, durable anti-equivocation storage, equivocation evidence/slashing, view changes, timeouts, networking, validator-set transitions, or recovery. The in-memory vote guard is not safe across process restarts, storage rollback, or multiple signer instances. The signed payload includes an explicit chain identifier to prevent cross-chain vote replay. The deployment specification must still assign and govern unique chain identifiers and finalize network/version domain rules before deployment.
 
@@ -60,13 +60,15 @@ Before any testnet, the protocol must state:
 
 ### ECLIPSE vote payload V1 test vector
 
-The canonical signed payload is the byte concatenation of the ASCII domain tag `REV:ECLIPSE:VOTE:V1\0`, a u32 big-endian length-prefixed UTF-8 chain ID, one step byte (`01` prevote, `02` precommit), u64 big-endian height, u64 big-endian round, then u32 length-prefixed UTF-8 block hash and validator ID.
+The canonical signed payload is the byte concatenation of the ASCII domain tag `REV:ECLIPSE:VOTE:V1\0`, a u32 big-endian length-prefixed UTF-8 chain ID, u32 big-endian protocol version, a u32 big-endian length-prefixed UTF-8 validator-set ID, one step byte (`01` prevote, `02` precommit), u64 big-endian height, u64 big-endian round, then u32 length-prefixed UTF-8 block hash and validator ID.
 
 For chain ID `c`, height `1`, prevote, round `2`, block hash `b`, and validator ID `v`, the expected payload is:
 
 ```text
 5245563a45434c495053453a564f54453a563100
 0000000163
+00000001
+0000000d76616c696461746f72732d7631
 01
 0000000000000001
 0000000000000002
