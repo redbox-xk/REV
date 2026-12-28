@@ -16,8 +16,18 @@ pub struct Transaction {
 }
 
 impl Transaction {
-    pub fn transfer(from: impl Into<String>, to: impl Into<String>, amount: u64, nonce: u64) -> Self {
-        Self { from: from.into(), to: to.into(), amount, nonce }
+    pub fn transfer(
+        from: impl Into<String>,
+        to: impl Into<String>,
+        amount: u64,
+        nonce: u64,
+    ) -> Self {
+        Self {
+            from: from.into(),
+            to: to.into(),
+            amount,
+            nonce,
+        }
     }
 
     pub fn hash(&self) -> String {
@@ -35,8 +45,18 @@ pub struct Block {
 }
 
 impl Block {
-    pub fn new(height: u64, parent_hash: impl Into<String>, transactions: Vec<Transaction>, timestamp: u64) -> Self {
-        Self { height, parent_hash: parent_hash.into(), transactions, timestamp }
+    pub fn new(
+        height: u64,
+        parent_hash: impl Into<String>,
+        transactions: Vec<Transaction>,
+        timestamp: u64,
+    ) -> Self {
+        Self {
+            height,
+            parent_hash: parent_hash.into(),
+            transactions,
+            timestamp,
+        }
     }
 
     pub fn hash(&self) -> String {
@@ -47,7 +67,7 @@ impl Block {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum LedgerError {
-    #[error("block height is not the next expected height")]
+    #[error("block height overflow")]
     InvalidHeight,
     #[error("block parent does not match current tip")]
     InvalidParent,
@@ -57,6 +77,8 @@ pub enum LedgerError {
     SelfTransfer,
     #[error("transaction nonce is invalid")]
     InvalidNonce,
+    #[error("transaction nonce overflow")]
+    NonceOverflow,
     #[error("insufficient balance")]
     InsufficientBalance,
     #[error("account balance overflow")]
@@ -78,9 +100,16 @@ impl Chain {
         I: IntoIterator<Item = (K, u64)>,
         K: Into<String>,
     {
-        let balances = allocations.into_iter().map(|(k, v)| (k.into(), v)).collect();
+        let balances = allocations
+            .into_iter()
+            .map(|(key, value)| (key.into(), value))
+            .collect();
         let genesis = Block::new(0, "REV_GENESIS_V0", Vec::new(), 0);
-        Self { balances, nonces: BTreeMap::new(), blocks: vec![genesis] }
+        Self {
+            balances,
+            nonces: BTreeMap::new(),
+            blocks: vec![genesis],
+        }
     }
 
     pub fn balance(&self, account: &str) -> u64 {
@@ -92,7 +121,7 @@ impl Chain {
     }
 
     pub fn height(&self) -> u64 {
-        self.blocks.last().map(|b| b.height).unwrap_or(0)
+        self.blocks.last().map(|block| block.height).unwrap_or(0)
     }
 
     pub fn tip_hash(&self) -> String {
@@ -103,25 +132,47 @@ impl Chain {
         &self.blocks
     }
 
-    pub fn append_block(&mut self, transactions: Vec<Transaction>, timestamp: u64) -> Result<String, LedgerError> {
-        let height = self.height() + 1;
+    pub fn append_block(
+        &mut self,
+        transactions: Vec<Transaction>,
+        timestamp: u64,
+    ) -> Result<String, LedgerError> {
+        let height = self
+            .height()
+            .checked_add(1)
+            .ok_or(LedgerError::InvalidHeight)?;
         let parent_hash = self.tip_hash();
         let block = Block::new(height, parent_hash, transactions, timestamp);
         let mut next_balances = self.balances.clone();
         let mut next_nonces = self.nonces.clone();
 
         for tx in &block.transactions {
-            if tx.amount == 0 { return Err(LedgerError::ZeroAmount); }
-            if tx.from == tx.to { return Err(LedgerError::SelfTransfer); }
+            if tx.amount == 0 {
+                return Err(LedgerError::ZeroAmount);
+            }
+            if tx.from == tx.to {
+                return Err(LedgerError::SelfTransfer);
+            }
+
             let expected = next_nonces.get(&tx.from).copied().unwrap_or(0);
-            if tx.nonce != expected { return Err(LedgerError::InvalidNonce); }
+            if tx.nonce != expected {
+                return Err(LedgerError::InvalidNonce);
+            }
+            let next_nonce = expected.checked_add(1).ok_or(LedgerError::NonceOverflow)?;
+
             let sender = next_balances.get(&tx.from).copied().unwrap_or(0);
-            if sender < tx.amount { return Err(LedgerError::InsufficientBalance); }
+            if sender < tx.amount {
+                return Err(LedgerError::InsufficientBalance);
+            }
+
             let recipient = next_balances.get(&tx.to).copied().unwrap_or(0);
-            let new_recipient = recipient.checked_add(tx.amount).ok_or(LedgerError::BalanceOverflow)?;
+            let new_recipient = recipient
+                .checked_add(tx.amount)
+                .ok_or(LedgerError::BalanceOverflow)?;
+
             next_balances.insert(tx.from.clone(), sender - tx.amount);
             next_balances.insert(tx.to.clone(), new_recipient);
-            next_nonces.insert(tx.from.clone(), expected + 1);
+            next_nonces.insert(tx.from.clone(), next_nonce);
         }
 
         let block_hash = block.hash();
