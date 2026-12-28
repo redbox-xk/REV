@@ -225,15 +225,18 @@ impl VoteGuard {
     /// Signs at most one block per (chain, height, step, round, validator) slot.
     pub fn sign_once(
         &mut self,
-        chain_id: impl Into<String>,
-        height: u64,
-        step: VoteStep,
-        round: u64,
-        block_hash: impl Into<String>,
-        validator_id: impl Into<String>,
+        target: VoteTarget,
         key: &SigningKey,
     ) -> Result<Vote, ConsensusError> {
-        let vote = Vote::sign(chain_id, height, step, round, block_hash, validator_id, key)?;
+        let vote = Vote::sign(
+            target.chain_id,
+            target.height,
+            target.step,
+            target.round,
+            target.block_hash,
+            target.validator_id,
+            key,
+        )?;
         let slot = (
             vote.chain_id.clone(),
             vote.height,
@@ -303,7 +306,7 @@ fn encode_string(out: &mut Vec<u8>, value: &str) {
 mod authenticated_tests {
     use super::{
         AuthenticatedQuorumCertificate, AuthenticatedValidatorSet, ConsensusError, Vote, VoteGuard,
-        VoteStep,
+        VoteStep, VoteTarget,
     };
     use ed25519_dalek::SigningKey;
 
@@ -343,39 +346,19 @@ mod authenticated_tests {
     fn vote_guard_allows_repeat_but_blocks_equivocation() {
         let key = SigningKey::from_bytes(&[5; 32]);
         let mut guard = VoteGuard::default();
-        let first = guard
-            .sign_once(
-                "rev-test-chain",
-                9,
-                VoteStep::Prevote,
-                1,
-                "block-a",
-                "v1",
-                &key,
-            )
-            .unwrap();
-        let repeated = guard
-            .sign_once(
-                "rev-test-chain",
-                9,
-                VoteStep::Prevote,
-                1,
-                "block-a",
-                "v1",
-                &key,
-            )
-            .unwrap();
+        let make_target = |block_hash: &str| VoteTarget {
+            chain_id: "rev-test-chain".into(),
+            height: 9,
+            step: VoteStep::Prevote,
+            round: 1,
+            block_hash: block_hash.into(),
+            validator_id: "v1".into(),
+        };
+        let first = guard.sign_once(make_target("block-a"), &key).unwrap();
+        let repeated = guard.sign_once(make_target("block-a"), &key).unwrap();
         assert_eq!(first, repeated);
         assert_eq!(
-            guard.sign_once(
-                "rev-test-chain",
-                9,
-                VoteStep::Prevote,
-                1,
-                "block-b",
-                "v1",
-                &key
-            ),
+            guard.sign_once(make_target("block-b"), &key),
             Err(ConsensusError::EquivocationPrevented)
         );
     }
