@@ -1,0 +1,74 @@
+# REV Protocol — Genesis Research Specification v0.1
+
+**Status:** Draft for research. **Not a network standard.**
+
+## 1. Scope
+
+REV is intended to become an independently implemented Layer-1 network. This document defines the first narrow prototype boundary: deterministic account-ledger transitions and a research track for validator agreement. It does not claim a complete blockchain protocol.
+
+## 2. Vocabulary
+
+- **ORIGIN:** deterministic ledger and state-transition layer.
+- **ECLIPSE:** proposed validator agreement research.
+- **ABYSS:** cryptographic research program; no original primitive is approved.
+- **NEXUS:** future deterministic transaction execution environment.
+- **EQUILIBRIUM:** monetary policy and incentive research.
+- **ASCENSION:** governance and upgrade process research.
+
+## 3. State model
+
+The prototype state is a mapping from account identifiers to unsigned integer balances and account nonces:
+
+`State = (Balances: Account -> u64, Nonces: Account -> u64)`
+
+The production protocol must define canonical account identifiers, asset precision, integer bounds, storage encoding, and migration rules before implementation.
+
+## 4. Transaction transition
+
+A transfer contains sender, recipient, positive amount, and sender nonce. A transition is valid only if:
+
+1. Amount is positive.
+2. Sender and recipient differ.
+3. Nonce equals the sender's current nonce.
+4. Sender balance covers the amount.
+5. Recipient balance addition does not overflow.
+
+Transactions in a block execute in listed order against a temporary state. The state is committed only if every transaction succeeds. A failed block must not partially mutate state.
+
+## 5. Block linkage
+
+A block commits to its height, parent block hash, ordered transactions, and timestamp. The prototype uses a domain-separated SHA-256 helper. This is deliberately a conservative placeholder, not ABYSS and not a claim of cryptographic originality.
+
+Production design must define canonical serialization independent of programming language and implementation.
+
+## 6. Consensus research boundary
+
+ECLIPSE is not yet specified as a Byzantine fault tolerant protocol. The code currently checks only a >2/3 quorum count over a configured validator set. It does not authenticate votes or implement rounds, locks, equivocation handling, leader selection, view changes, networking, or recovery.
+
+Before any testnet, the protocol must state:
+- Validator admission and removal.
+- Fault threshold and synchrony assumptions.
+- Proposal and voting phases.
+- Locking and commit rules.
+- Equivocation evidence and penalties.
+- Timeout and view-change behavior.
+- Safety and liveness arguments.
+- Validator-set transition rules.
+
+## 7. Monetary policy boundary
+
+No native currency issuance, rewards, fees, staking, treasury, or supply limit is enabled in the prototype. EQUILIBRIUM requires a separate economic specification and adversarial incentive analysis.
+
+## 8. Non-goals for v0.1
+
+- Production use or custody of funds.
+- Public token launch.
+- Smart contracts or general-purpose virtual machine.
+- Privacy claims.
+- Post-quantum security claims.
+- Permissionless validator operation.
+- Original hash or signature algorithm deployment.
+
+## 9. Versioning
+
+Any consensus-critical change must update the specification, test vectors, compatibility notes, and threat model. A version number alone does not imply audit or stability.
