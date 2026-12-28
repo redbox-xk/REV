@@ -354,6 +354,47 @@ mod authenticated_tests {
     }
 
     #[test]
+    fn empty_authenticated_validator_set_is_rejected() {
+        let result = AuthenticatedValidatorSet::new(Vec::<(String, [u8; 32])>::new());
+        assert_eq!(result, Err(ConsensusError::EmptyValidatorSet));
+    }
+
+    #[test]
+    fn duplicate_authenticated_validator_id_is_rejected() {
+        let key = SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes();
+        let result = AuthenticatedValidatorSet::new([("v1", key), ("v1", key)]);
+        assert_eq!(result, Err(ConsensusError::DuplicateVoter));
+    }
+
+    #[test]
+    fn malformed_signature_length_is_rejected() {
+        let (keys, validators) = fixture();
+        let mut signed = votes(&keys);
+        signed[0].signature.pop();
+        let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::InvalidSignatureLength)
+        );
+    }
+
+    #[test]
+    fn empty_chain_identifier_cannot_be_signed() {
+        let key = SigningKey::from_bytes(&[4; 32]);
+        assert_eq!(
+            Vote::sign("", 1, VoteStep::Prevote, 0, "block", "v1", &key),
+            Err(ConsensusError::EmptyField)
+        );
+    }
+
+    #[test]
     fn vote_guard_allows_repeat_but_blocks_equivocation() {
         let key = SigningKey::from_bytes(&[5; 32]);
         let mut guard = VoteGuard::default();
