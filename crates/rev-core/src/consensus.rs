@@ -385,6 +385,25 @@ mod authenticated_tests {
     }
 
     #[test]
+    fn vote_from_different_consensus_step_is_rejected() {
+        let (keys, validators) = fixture();
+        let mut signed = votes(&keys);
+        signed[0].step = VoteStep::Prevote;
+        let qc = AuthenticatedQuorumCertificate {
+            chain_id: "rev-test-chain".into(),
+            step: VoteStep::Precommit,
+            height: 7,
+            round: 2,
+            block_hash: "block-abc".into(),
+            votes: signed,
+        };
+        assert_eq!(
+            validators.verify_certificate(&qc),
+            Err(ConsensusError::ConflictingVotes)
+        );
+    }
+
+    #[test]
     fn conflicting_height_round_or_block_is_rejected() {
         let (keys, validators) = fixture();
         let mut signed = votes(&keys);
