@@ -30,6 +30,8 @@ REV is an independent Layer-1 blockchain research and engineering project. Its p
 
 - `docs/ARCHITECTURE-v1.0.md` — strengthened system architecture, protocol decisions, safety requirements, and milestone gates
 - `docs/SECURITY-ANALYSIS.md` — evidence-based security status matrix and release gates
+- `SECURITY.md` — private vulnerability reporting policy
+- `CONTRIBUTING.md` — protocol-critical contribution and review rules
 - `docs/PROTOCOL-v0.1.md` — initial protocol boundary and invariants
 - `docs/THREAT-MODEL.md` — adversary model and security requirements
 - `docs/RESEARCH-REGISTER.md` — prior-art and originality register
@@ -52,4 +54,4 @@ This repository is experimental research software. The prototype hash uses SHA-2
 
 A novel construction is not presumed secure because it is new or complex. Every proposed primitive and consensus change requires a written specification, reproducible tests, attack analysis, and independent review before it can be considered for a public network.
 
-Read the [architecture specification](docs/ARCHITECTURE-v1.0.md), [security analysis](docs/SECURITY-ANALYSIS.md), [protocol boundary](docs/PROTOCOL-v0.1.md), and [threat model](docs/THREAT-MODEL.md) before treating any roadmap item as implemented.
+Read the [architecture specification](docs/ARCHITECTURE-v1.0.md), [security analysis](docs/SECURITY-ANALYSIS.md), [protocol boundary](docs/PROTOCOL-v0.1.md), [threat model](docs/THREAT-MODEL.md), [security policy](SECURITY.md), and [contribution rules](CONTRIBUTING.md) before treating any roadmap item as implemented.
