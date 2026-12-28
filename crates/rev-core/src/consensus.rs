@@ -308,6 +308,9 @@ impl Vote {
             validator_id: target.validator_id,
             signature: Vec::new(),
         };
+        if vote.protocol_version == 0 {
+            return Err(ConsensusError::InvalidProtocolVersion);
+        }
         if vote.chain_id.is_empty()
             || vote.validator_set_id.is_empty()
             || vote.block_hash.is_empty()
@@ -420,6 +423,25 @@ mod authenticated_tests {
         assert_eq!(
             validators.verify_certificate(&qc),
             Err(ConsensusError::InvalidSignatureLength)
+        );
+    }
+
+    #[test]
+    fn zero_protocol_version_cannot_be_signed() {
+        let key = SigningKey::from_bytes(&[4; 32]);
+        let target = VoteTarget {
+            chain_id: "rev-test-chain".into(),
+            protocol_version: 0,
+            validator_set_id: "validators-v1".into(),
+            height: 1,
+            step: VoteStep::Prevote,
+            round: 0,
+            block_hash: "block".into(),
+            validator_id: "v1".into(),
+        };
+        assert_eq!(
+            Vote::sign(target, &key),
+            Err(ConsensusError::InvalidProtocolVersion)
         );
     }
 
