@@ -37,9 +37,9 @@ Transactions in a block execute in listed order against a temporary state. The s
 
 ## 5. Block linkage
 
-A block commits to its height, parent block hash, ordered transactions, and timestamp. The prototype uses a domain-separated SHA-256 helper. This is deliberately a conservative placeholder, not ABYSS and not a claim of cryptographic originality.
+A block commits to its height, parent block hash, ordered transactions, and timestamp. The prototype now defines explicit V1 byte encodings for transactions and blocks: fixed-width big-endian integers, length-prefixed UTF-8 strings, explicit transaction counts, and ordered transaction payloads. The genesis block's parent commitment includes the sorted initial allocation map, so different allocations produce different genesis hashes while input ordering does not. These encodings are experimental protocol choices and require independent cross-language test vectors before stabilization. Hashing remains domain-separated SHA-256, a conservative established placeholder—not ABYSS and not a claim of cryptographic originality.
 
-Production design must define canonical serialization independent of programming language and implementation.
+Production design must freeze the V1 encoding with published byte-level test vectors, strict account-ID rules, and independent implementations in at least two languages.
 
 ## 6. Consensus research boundary
 
